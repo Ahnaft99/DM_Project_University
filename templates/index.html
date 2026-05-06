@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto EDA — Upload Your Dataset</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <h1>Auto <span>EDA</span> Tool</h1>
+  <p>Upload any CSV or Excel file — instantly get full Exploratory Data Analysis</p>
+</header>
+
+<!-- ── Upload Zone ── -->
+<div class="upload-zone" id="uploadZone">
+  <div class="upload-card" id="uploadCard">
+    <div class="upload-icon">📂</div>
+    <div class="upload-title">Drop your dataset here</div>
+    <div class="upload-sub">or click to browse files from your computer</div>
+    <div class="upload-formats">
+      <span class="fmt-badge">CSV</span>
+      <span class="fmt-badge">XLSX</span>
+      <span class="fmt-badge">XLS</span>
+    </div>
+
+    <!-- Missing Value Strategy -->
+    <div class="missing-strategy-box">
+      <label class="strategy-label">Missing Value Strategy</label>
+      <div class="strategy-options">
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="none" checked />
+          <span>Keep As-Is</span>
+        </label>
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="drop_rows" />
+          <span>Drop Rows</span>
+        </label>
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="fill_mean" />
+          <span>Fill Mean</span>
+        </label>
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="fill_median" />
+          <span>Fill Median</span>
+        </label>
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="fill_mode" />
+          <span>Fill Mode</span>
+        </label>
+        <label class="strategy-opt">
+          <input type="radio" name="missing_strategy" value="fill_zero" />
+          <span>Fill Zero/Unknown</span>
+        </label>
+      </div>
+    </div>
+
+    <button class="upload-btn" onclick="event.stopPropagation(); document.getElementById('fileInput').click();">
+      📁 Choose File
+    </button>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" />
+  </div>
+
+  <!-- Loading -->
+  <div class="loading" id="loadingBox">
+    <div class="spinner"></div>
+    Analyzing your dataset, please wait...
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+</div>
+
+<!-- ── Results (hidden until upload) ── -->
+<div id="results">
+  <div class="container">
+
+    <!-- Result Header -->
+    <div class="result-header">
+      <div>
+        <div class="result-filename" id="resFilename">filename.csv</div>
+        <span id="resInfo" style="font-size:13px;color:#718096;"></span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="dl-btn dl-csv" onclick="downloadReport('csv')">⬇ Download CSV Report</button>
+        <button class="dl-btn dl-json" onclick="downloadReport('json')">⬇ Download JSON</button>
+        <button class="reset-btn" onclick="resetApp()">⬆ Upload New File</button>
+      </div>
+    </div>
+
+    <!-- Missing Strategy Applied Banner -->
+    <div class="strategy-banner" id="strategyBanner" style="display:none;"></div>
+
+    <!-- SECTION 1: Overview + Quality Score -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-num">1</div>
+        <div class="section-title">Dataset Overview & Quality Score</div>
+      </div>
+      <div class="section-desc">Basic information and overall data quality rating.</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">📋</div>
+          <div class="stat-value c-blue" id="ovRows">—</div>
+          <div class="stat-label">Total Rows</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📌</div>
+          <div class="stat-value c-purple" id="ovCols">—</div>
+          <div class="stat-label">Total Columns</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-value c-red" id="ovMissing">—</div>
+          <div class="stat-label">Missing Values</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🔁</div>
+          <div class="stat-value c-yellow" id="ovDupes">—</div>
+          <div class="stat-label">Duplicate Rows</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🚨</div>
+          <div class="stat-value c-orange" id="ovOutliers">—</div>
+          <div class="stat-label">Total Outliers</div>
+        </div>
+        <!-- Quality Score Card -->
+        <div class="stat-card quality-card">
+          <div class="stat-icon">🏆</div>
+          <div class="quality-score-wrap">
+            <svg class="quality-ring" viewBox="0 0 80 80">
+              <circle class="ring-bg" cx="40" cy="40" r="32"/>
+              <circle class="ring-fill" id="qualityRingFill" cx="40" cy="40" r="32"
+                stroke-dasharray="201" stroke-dashoffset="201"/>
+            </svg>
+            <div class="quality-center">
+              <div class="quality-score-num" id="qualityScore">—</div>
+              <div class="quality-grade" id="qualityGrade">—</div>
+            </div>
+          </div>
+          <div class="stat-label">Data Quality</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 2: Column Info -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-num">2</div>
+        <div class="section-title">Column Information</div>
+      </div>
+      <div class="section-desc">Data type, unique values, and missing values for each column.</div>
+      <div class="table-wrap">
+        <table class="col-table">
+          <thead>
+            <tr>
+              <th>Column Name</th>
+              <th>Data Type</th>
+              <th>Unique Values</th>
+              <th>Missing Values</th>
+            </tr>
+          </thead>
+          <tbody id="colInfoBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 3: Numeric Stats -->
+    <div class="section" id="numStatsSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">3</div>
+        <div class="section-title">Numeric Column Statistics</div>
+      </div>
+      <div class="section-desc">Mean, Median, Std, Min, Max for all numeric columns.</div>
+      <div class="table-wrap">
+        <table class="num-table">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Mean</th>
+              <th>Median</th>
+              <th>Std Dev</th>
+              <th>Min</th>
+              <th>Max</th>
+            </tr>
+          </thead>
+          <tbody id="numStatsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 4: Outlier Detection -->
+    <div class="section" id="outlierSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">4</div>
+        <div class="section-title">Outlier Detection (IQR Method)</div>
+      </div>
+      <div class="section-desc">
+        Outliers detected using the Interquartile Range (IQR) method.
+        Values outside <strong style="color:#63b3ed;">Q1 − 1.5×IQR</strong> and
+        <strong style="color:#63b3ed;">Q3 + 1.5×IQR</strong> are flagged.
+      </div>
+      <div class="table-wrap">
+        <table class="outlier-table">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Outlier Count</th>
+              <th>Outlier %</th>
+              <th>Lower Bound</th>
+              <th>Upper Bound</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="outlierBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 5: Feature Importance / Variance -->
+    <div class="section" id="featureSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">5</div>
+        <div class="section-title">Feature Importance &amp; Variance Analysis</div>
+      </div>
+      <div class="section-desc">
+        Columns ranked by variance-based importance score. Also shows Skewness and Kurtosis.
+      </div>
+      <div id="featureChartBox" style="margin-bottom:1.5rem;"></div>
+      <div class="table-wrap">
+        <table class="feature-table">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Importance Score</th>
+              <th>Variance</th>
+              <th>Std Dev</th>
+              <th>Skewness</th>
+              <th>Kurtosis</th>
+              <th>CV (%)</th>
+            </tr>
+          </thead>
+          <tbody id="featureBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 6: Numeric Charts -->
+    <div class="section" id="numChartsSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">6</div>
+        <div class="section-title">Numeric Distributions</div>
+      </div>
+      <div class="section-desc">Histogram for each numeric column showing data distribution.</div>
+      <div class="chart-grid-2" id="numChartsBox"></div>
+    </div>
+
+    <!-- SECTION 7: Categorical Charts -->
+    <div class="section" id="catChartsSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">7</div>
+        <div class="section-title">Categorical Value Counts</div>
+      </div>
+      <div class="section-desc">Bar chart showing the most frequent values in text columns.</div>
+      <div class="chart-grid-2" id="catChartsBox"></div>
+    </div>
+
+    <!-- SECTION 8: Sample Data -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-num">8</div>
+        <div class="section-title">Sample Data (First 8 Rows)</div>
+      </div>
+      <div class="section-desc">A preview of the actual data from your file.</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead id="sampleHead"></thead>
+          <tbody id="sampleBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 9: Correlation -->
+    <div class="section" id="corrSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-num">9</div>
+        <div class="section-title">Correlation Matrix</div>
+      </div>
+      <div class="section-desc">
+        How strongly numeric columns are related to each other.
+        <strong style="color:#63b3ed;">Blue = positive</strong>,
+        <strong style="color:#fc8181;">Red = negative</strong>,
+        darker = stronger.
+      </div>
+      <div id="corrBox"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
